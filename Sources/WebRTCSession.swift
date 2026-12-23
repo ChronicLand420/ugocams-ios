@@ -70,7 +70,7 @@ final class WebRTCSession: NSObject {
         req.httpBody = Data(local.utf8)
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-        guard code == 200, let answer = String(data: data, encoding: .utf8) else {
+        guard (200...299).contains(code), let answer = String(data: data, encoding: .utf8) else {
             throw SessionError.signaling(code)
         }
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
