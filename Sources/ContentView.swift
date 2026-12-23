@@ -161,6 +161,11 @@ struct PlayerTile: View {
                     }
                     Spacer(minLength: 0)
                 }
+                if !player.isMuted {
+                    TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+                        Text(player.soundStatus ?? "").font(.caption2).foregroundColor(.secondary).lineLimit(2)
+                    }
+                }
                 HStack(spacing: 6) {
                 if let cam = player.audioID {
                     Menu {

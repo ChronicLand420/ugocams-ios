@@ -24,6 +24,17 @@ final class AudioStreamPlayer: NSObject, URLSessionDataDelegate {
 
     private let lock = NSLock()
     private var samples: [Float] = []
+    private var received = 0
+    /// Gain for quiet rooms (room audio from these cameras is around -40 dB).
+    private let gain: Float = 4.0
+    private(set) var lastError: String?
+
+    /// Short status for the tile: bytes received so far, engine state, last error.
+    var statusText: String {
+        lock.lock(); let kb = received / 1024; lock.unlock()
+        if let e = lastError { return "sound error: \(e)" }
+        return "sound: \(kb) KB received, engine \(Self.engine.isRunning ? "running" : "stopped")"
+    }
     private var node: AVAudioSourceNode?
     private var task: URLSessionDataTask?
     private var url: URL?
@@ -49,7 +60,14 @@ final class AudioStreamPlayer: NSObject, URLSessionDataDelegate {
             Self.engine.connect(n, to: Self.engine.mainMixerNode, format: Self.format)
             node = n
         }
-        if !Self.engine.isRunning { try? Self.engine.start() }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+            if !Self.engine.isRunning { try Self.engine.start() }
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+        }
         connect()
     }
 
@@ -85,8 +103,10 @@ final class AudioStreamPlayer: NSObject, URLSessionDataDelegate {
     // MARK: URLSessionDataDelegate
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        let decoded = data.map { Self.alaw[Int($0)] }
+        let g = gain
+        let decoded = data.map { max(-1, min(1, Self.alaw[Int($0)] * g)) }
         lock.lock()
+        received += data.count
         samples.append(contentsOf: decoded)
         if samples.count > 4000 {                 // keep latency low: drop to ~0.25 s if we fall behind
             samples.removeFirst(samples.count - 2000)
@@ -95,6 +115,7 @@ final class AudioStreamPlayer: NSObject, URLSessionDataDelegate {
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error, (error as NSError).code != NSURLErrorCancelled { lastError = error.localizedDescription }
         guard wanted, task === self.task else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.connect() }
     }

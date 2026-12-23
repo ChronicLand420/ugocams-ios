@@ -17,6 +17,9 @@ final class StreamPlayer: NSObject, ObservableObject {
     let audioID: String?
     private let audio = AudioStreamPlayer()
 
+    /// Live sound status for the tile (nil while muted).
+    var soundStatus: String? { isMuted ? nil : audio.statusText }
+
     /// Sound is off by default; one tap per camera turns it on.
     func toggleSound(base: URL?) {
         guard let audioID, let base else { return }
