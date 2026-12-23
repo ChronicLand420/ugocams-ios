@@ -136,6 +136,32 @@ final class AppModel: ObservableObject {
         return ok ? "panned" : "pan failed: " + (String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// Change night vision on a camera (pauses all feeds ~1 minute while the Mini drives the camera's settings).
+    /// setting: "mode=bw", "mode=color", "ir=on" or "ir=off".
+    func nightVision(cameraID: String, setting: String) async -> String {
+        guard let base = baseURL,
+              var comps = URLComponents(url: base.appendingPathComponent("nightvision"), resolvingAgainstBaseURL: false)
+        else { return "no link" }
+        let parts = setting.split(separator: "=").map(String.init)
+        guard parts.count == 2 else { return "bad setting" }
+        comps.queryItems = [URLQueryItem(name: "cam", value: cameraID), URLQueryItem(name: parts[0], value: parts[1])]
+        guard let url = comps.url else { return "bad link" }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 150
+        guard let result = try? await URLSession.shared.data(for: req) else { return "Night vision: no answer from the Mini" }
+        let (data, resp) = result
+        let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+        var bits: [String] = []
+        if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let m = j["mode"] as? String { bits.append("mode " + (m == "bw" ? "Black & White" : "Colour")) }
+            if let i = j["ir"] as? String { bits.append("IR light " + i.uppercased()) }
+            if let e = j["error"] as? String { bits.append(e) }
+            if let e = j["ir_error"] as? String { bits.append(e) }
+        }
+        return (ok ? "Night vision now: " : "Night vision change failed: ") + bits.joined(separator: " · ")
+    }
+
     /// Connect what is on screen; stop the rest (except a stream that is floating in PiP).
     func connectVisible() {
         guard let base = baseURL else { return }

@@ -127,9 +127,15 @@ struct PlayerTile: View {
     let title: String
     @ObservedObject var player: StreamPlayer
     let cameraIDs: [String]
+    @State private var pendingNight: String?
+    @State private var nightNote = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !nightNote.isEmpty {
+                Text(nightNote).font(.caption2).foregroundColor(.orange).padding(6)
+                    .onTapGesture { nightNote = "" }
+            }
             PlayerSurface(player: player)
                 .aspectRatio(player.aspect, contentMode: .fit)
                 .overlay(alignment: .top) {
@@ -155,6 +161,29 @@ struct PlayerTile: View {
                     }
                 }
                 Spacer()
+                if let cam = player.audioID {
+                    Menu {
+                        Button("Black & White") { pendingNight = "mode=bw" }
+                        Button("Colour") { pendingNight = "mode=color" }
+                        Button("IR light ON") { pendingNight = "ir=on" }
+                        Button("IR light OFF") { pendingNight = "ir=off" }
+                    } label: {
+                        Image(systemName: "moon.fill")
+                    }
+                    .buttonStyle(.bordered)
+                    .confirmationDialog("Changing night vision pauses all three camera feeds for about a minute.",
+                                        isPresented: Binding(get: { pendingNight != nil },
+                                                             set: { if !$0 { pendingNight = nil } }),
+                                        titleVisibility: .visible) {
+                        Button("Change it") {
+                            let setting = pendingNight ?? ""
+                            pendingNight = nil
+                            nightNote = "Changing night vision… feeds will show NOT LIVE for about a minute."
+                            Task { nightNote = await model.nightVision(cameraID: cam, setting: setting) }
+                        }
+                        Button("Cancel", role: .cancel) { pendingNight = nil }
+                    }
+                }
                 if player.audioID != nil {
                     Button { player.toggleSound(base: model.baseURL) } label: {
                         Image(systemName: player.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
