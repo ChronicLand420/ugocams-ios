@@ -41,6 +41,8 @@ final class AppModel: ObservableObject {
 
     init() {
         baseURLString = UserDefaults.standard.string(forKey: "baseURL") ?? ""
+        // Launch argument "-showAllInOne YES" (used by the simulator check) opens the combined view.
+        showAllInOne = UserDefaults.standard.bool(forKey: "showAllInOne")
         var p: [String: StreamPlayer] = [:]
         for c in Self.cameras {
             p[c.id] = StreamPlayer(stream: c.stream, aspect: 9.0 / 16.0, audioID: c.id)

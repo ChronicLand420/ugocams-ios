@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
@@ -35,3 +35,49 @@ jobs:
           name: UgoCams-unsigned-ipa
           path: UgoCams-unsigned.ipa
           retention-days: 14
+
+      # ---- Simulator check: launch in a virtual iPhone, screenshot the main screens, fail on a crash ----
+      - name: Build for the iPhone Simulator
+        run: |
+          xcodebuild -project UgoCams.xcodeproj -scheme UgoCams -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Launch, screenshot, check for crashes
+        run: |
+          set -euo pipefail
+          APP=build-sim/Build/Products/Debug-iphonesimulator/UgoCams.app
+          BID=local.ugocams.viewer
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          alive() { xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; }
+          shot() {   # $1 = name; app must still be running after 8 s
+            sleep 8
+            xcrun simctl io "$UDID" screenshot "shots/$1.png"
+            if ! alive; then echo "::error::App is not running on screen '$1' (crash or exit)"; exit 1; fi
+            xcrun simctl terminate "$UDID" "$BID" || true
+          }
+          # 1) first launch: no link saved yet -> settings form
+          xcrun simctl launch "$UDID" "$BID"; shot 1-first-launch
+          # 2) grid, with a link the cloud Mac cannot reach -> NOT LIVE banners expected
+          xcrun simctl spawn "$UDID" defaults write "$BID" baseURL "http://100.126.48.68:8765/simulator-test"
+          xcrun simctl launch "$UDID" "$BID"; shot 2-grid-not-live
+          # 3) All in one view
+          xcrun simctl launch "$UDID" "$BID" -showAllInOne YES; shot 3-all-in-one
+          if ls ~/Library/Logs/DiagnosticReports/UgoCams* >/dev/null 2>&1; then
+            echo "::error::Crash report found"; ls -l ~/Library/Logs/DiagnosticReports/UgoCams*; exit 1
+          fi
+          echo "Simulator check passed"
+
+      - name: Upload simulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-screenshots
+          path: shots/
+          retention-days: 14
+          if-no-files-found: ignore
