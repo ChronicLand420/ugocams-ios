@@ -1,0 +1,42 @@
+# XcodeGen spec: the cloud Mac runner turns this into UgoCams.xcodeproj (no Mac needed locally).
+name: UgoCams
+options:
+  bundleIdPrefix: local.ugocams
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  WebRTC:
+    url: https://github.com/stasel/WebRTC
+    from: "125.0.0"
+targets:
+  UgoCams:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: WebRTC
+    scheme: {}
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: Cams
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]          # required for picture-in-picture
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true      # plain HTTP to the Mini's Tailscale IP (Tailscale encrypts the link)
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.ugocams.viewer
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
