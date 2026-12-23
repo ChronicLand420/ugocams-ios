@@ -151,16 +151,17 @@ struct PlayerTile: View {
                         .padding(.horizontal, 6)
                     }
                 }
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.footnote).foregroundColor(.white)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(title).font(.footnote).foregroundColor(.white).lineLimit(1).minimumScaleFactor(0.7)
                     TimelineView(.periodic(from: .now, by: 1.0)) { _ in
                         let live = model.liveness(of: player, cameraIDs: cameraIDs).isLive
                         Text(live ? "live" : "NOT LIVE").font(.caption2.bold())
                             .foregroundColor(live ? .green : .red)
                     }
+                    Spacer(minLength: 0)
                 }
-                Spacer()
+                HStack(spacing: 6) {
                 if let cam = player.audioID {
                     Menu {
                         Button("Black & White") { pendingNight = "mode=bw" }
@@ -194,6 +195,9 @@ struct PlayerTile: View {
                     Image(systemName: player.isInPiP ? "pip.exit" : "pip.enter")
                 }
                 .buttonStyle(.bordered)
+                Spacer(minLength: 0)
+                }
+                .controlSize(.small)
             }
             .padding(8)
         }
