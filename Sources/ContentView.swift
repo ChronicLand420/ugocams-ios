@@ -70,6 +70,35 @@ struct ContentView: View {
     }
 }
 
+/// Translucent arrow on the video edge; disabled while a pan command is running.
+struct PanButton: View {
+    let symbol: String
+    let action: () async -> String
+    @State private var busy = false
+    @State private var note = ""
+
+    var body: some View {
+        Button {
+            guard !busy else { return }
+            busy = true
+            Task {
+                note = await action()
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                busy = false
+            }
+        } label: {
+            Image(systemName: symbol)
+                .font(.title3.bold())
+                .foregroundColor(.white)
+                .frame(width: 40, height: 56)
+                .background(Color.black.opacity(0.45))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+        }
+        .opacity(busy ? 0.4 : 1)
+        .accessibilityLabel(note.isEmpty ? symbol : note)
+    }
+}
+
 /// Red page-level warning when any camera in view is not live (updates every second).
 struct LiveBanner: View {
     @EnvironmentObject var model: AppModel
@@ -105,6 +134,16 @@ struct PlayerTile: View {
                 .aspectRatio(player.aspect, contentMode: .fit)
                 .overlay(alignment: .top) {
                     LiveBanner(cameraIDs: cameraIDs, player: player)
+                }
+                .overlay {
+                    if let cam = player.audioID {          // single cameras only, not the combined view
+                        HStack {
+                            PanButton(symbol: "chevron.left") { await model.pan(cameraID: cam, right: false) }
+                            Spacer()
+                            PanButton(symbol: "chevron.right") { await model.pan(cameraID: cam, right: true) }
+                        }
+                        .padding(.horizontal, 6)
+                    }
                 }
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

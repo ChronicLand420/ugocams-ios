@@ -116,6 +116,24 @@ final class AppModel: ObservableObject {
                            : Liveness(isLive: false, text: "NOT LIVE · " + why.joined(separator: " · "))
     }
 
+    /// Pan a camera left/right (drives the UGOHome app's own Pan-Tilt control on the Mini). Returns a short result.
+    func pan(cameraID: String, right: Bool) async -> String {
+        guard let base = baseURL,
+              var comps = URLComponents(url: base.appendingPathComponent("ptz"), resolvingAgainstBaseURL: false)
+        else { return "no link" }
+        comps.queryItems = [URLQueryItem(name: "cam", value: cameraID),
+                            URLQueryItem(name: "dir", value: right ? "right" : "left"),
+                            URLQueryItem(name: "ms", value: "700")]
+        guard let url = comps.url else { return "bad link" }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 20
+        guard let result = try? await URLSession.shared.data(for: req) else { return "pan failed" }
+        let (data, resp) = result
+        let ok = (resp as? HTTPURLResponse)?.statusCode == 200
+        return ok ? "panned" : "pan failed: " + (String(data: data, encoding: .utf8) ?? "")
+    }
+
     /// Connect what is on screen; stop the rest (except a stream that is floating in PiP).
     func connectVisible() {
         guard let base = baseURL else { return }
