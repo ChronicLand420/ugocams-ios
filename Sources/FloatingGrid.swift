@@ -168,7 +168,7 @@ struct FloatingWindow: View {
     var body: some View {
         let w = min(maxW, max(minW, state.w + resizeDelta))
         let h = w / player.aspect
-        CameraCard(cam: cam, player: player, compact: w < 150, onHide: onHide, onFull: onFull)
+        CameraCard(cam: cam, player: player, compact: w < 170, onHide: onHide, onFull: onFull)
             .frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.15), lineWidth: 1))
@@ -270,20 +270,23 @@ struct CameraCard: View {
             .scaleEffect(compact ? 0.75 : 1)
         }
         .background(Color.black)
+        .clipped()
     }
 
+    /// Small windows get a slimmer bar (sound, PiP, hide; double-tap opens full screen, where night vision is).
     private var controlBar: some View {
-        HStack(spacing: compact ? 2 : 6) {
-            NightMenu(cameraID: cam.id)
+        HStack(spacing: compact ? 0 : 6) {
+            if !compact { NightMenu(cameraID: cam.id) }
             iconButton(player.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
                 player.toggleSound(base: model.baseURL)
             }
             iconButton(player.isInPiP ? "pip.exit" : "pip.enter") { player.togglePiP() }
             Spacer(minLength: 0)
-            if let onFull { iconButton("arrow.up.left.and.arrow.down.right.circle") { onFull() } }
+            if !compact, let onFull { iconButton("arrow.up.left.and.arrow.down.right.circle") { onFull() } }
             if let onHide { iconButton("eye.slash") { onHide() } }
         }
-        .padding(.horizontal, 4).padding(.vertical, 3)
+        .padding(.horizontal, compact ? 2 : 4).padding(.vertical, 3)
+        .frame(maxWidth: .infinity)
         .background(Color.black.opacity(0.55))
     }
 
@@ -292,7 +295,7 @@ struct CameraCard: View {
             Image(systemName: name)
                 .font(.system(size: compact ? 12 : 15))
                 .foregroundColor(.white)
-                .frame(width: compact ? 24 : 32, height: compact ? 24 : 30)
+                .frame(width: compact ? 26 : 32, height: compact ? 24 : 30)
         }
     }
 }
