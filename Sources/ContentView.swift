@@ -6,6 +6,8 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var phase
     @State private var focused: String?
     @State private var showSettings = false
+    @State private var confirmRestart = false
+    @State private var restartNote = ""
 
     var body: some View {
         NavigationStack {
@@ -22,11 +24,33 @@ struct ContentView: View {
                         .pickerStyle(.segmented)
                         .frame(width: 210)
                     }
+                    ToolbarItem(placement: .navigationBarLeading) {
+                        Button { confirmRestart = true } label: {
+                            if model.restarting { ProgressView() } else { Image(systemName: "arrow.clockwise") }
+                        }
+                        .disabled(model.restarting || model.baseURL == nil)
+                        .accessibilityLabel("Restart feeds")
+                    }
                     ToolbarItem(placement: .navigationBarTrailing) {
                         Button { showSettings = true } label: { Image(systemName: "gearshape") }
                     }
                 }
                 .sheet(isPresented: $showSettings) { SettingsForm() }
+                .confirmationDialog("Restart the camera group? Use this when a camera that was unplugged or offline is back. All feeds pause for a few seconds.",
+                                    isPresented: $confirmRestart, titleVisibility: .visible) {
+                    Button("Restart feeds") {
+                        restartNote = "Restarting the camera group…"
+                        Task { restartNote = await model.restartFeeds() }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                }
+                .safeAreaInset(edge: .bottom) {
+                    if !restartNote.isEmpty {
+                        Text(restartNote).font(.caption).foregroundColor(.orange)
+                            .padding(8).frame(maxWidth: .infinity).background(Color.black.opacity(0.85))
+                            .onTapGesture { restartNote = "" }
+                    }
+                }
         }
         .preferredColorScheme(.dark)
         .onAppear { model.connectVisible(); model.startPolling() }

@@ -162,6 +162,23 @@ final class AppModel: ObservableObject {
         return (ok ? "Night vision now: " : "Night vision change failed: ") + bits.joined(separator: " · ")
     }
 
+    @Published private(set) var restarting = false
+
+    /// Restart the camera group on the Mini, for a camera that was offline and is back. Pauses all feeds briefly.
+    func restartFeeds() async -> String {
+        guard !restarting else { return "A restart is already running" }
+        guard let base = baseURL else { return "no link" }
+        restarting = true
+        defer { restarting = false }
+        var req = URLRequest(url: base.appendingPathComponent("restart"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 60
+        guard let result = try? await URLSession.shared.data(for: req) else { return "Restart failed: no answer from the Mini" }
+        let (data, resp) = result
+        let text = String(data: data, encoding: .utf8) ?? ""
+        return (resp as? HTTPURLResponse)?.statusCode == 200 ? "Feeds restarted: " + text : "Restart failed: " + text
+    }
+
     /// Connect what is on screen; stop the rest (except a stream that is floating in PiP).
     func connectVisible() {
         guard let base = baseURL else { return }
