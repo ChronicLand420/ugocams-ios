@@ -54,7 +54,8 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
-          alive() { xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; }
+          # (no "| grep -q" here: grep -q exits early, the listing gets SIGPIPE and pipefail reports a false failure)
+          alive() { xcrun simctl spawn "$UDID" launchctl list > /tmp/launchctl.txt 2>&1 || true; grep -q "UIKitApplication:$BID" /tmp/launchctl.txt; }
           diagnose() {   # save crash report + app log so an intermittent crash can be read later
             xcrun simctl spawn "$UDID" log show --last 3m --style compact \
               --predicate 'process == "UgoCams"' > "shots/$1-app-log.txt" 2>&1 || true
