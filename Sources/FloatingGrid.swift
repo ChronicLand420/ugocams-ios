@@ -226,6 +226,18 @@ struct CameraCard: View {
     var compact = false
     var onHide: (() -> Void)?
     var onFull: (() -> Void)?
+    /// Per-camera choice to hide the pan arrows on this window (remembered).
+    @AppStorage private var panHidden: Bool
+
+    init(cam: Camera, player: StreamPlayer, compact: Bool = false,
+         onHide: (() -> Void)? = nil, onFull: (() -> Void)? = nil) {
+        self.cam = cam
+        self._player = ObservedObject(wrappedValue: player)
+        self.compact = compact
+        self.onHide = onHide
+        self.onFull = onFull
+        self._panHidden = AppStorage(wrappedValue: false, "panHidden.\(cam.id)")
+    }
 
     var body: some View {
         ZStack {
@@ -261,13 +273,15 @@ struct CameraCard: View {
                 }
                 controlBar
             }
-            HStack {
-                PanButton(symbol: "chevron.left") { await model.pan(cameraID: cam.id, right: false) }
-                Spacer()
-                PanButton(symbol: "chevron.right") { await model.pan(cameraID: cam.id, right: true) }
+            if !panHidden {
+                HStack {
+                    PanButton(symbol: "chevron.left") { await model.pan(cameraID: cam.id, right: false) }
+                    Spacer()
+                    PanButton(symbol: "chevron.right") { await model.pan(cameraID: cam.id, right: true) }
+                }
+                .padding(.horizontal, 4)
+                .scaleEffect(compact ? 0.75 : 1)
             }
-            .padding(.horizontal, 4)
-            .scaleEffect(compact ? 0.75 : 1)
         }
         .background(Color.black)
         .clipped()
@@ -281,6 +295,11 @@ struct CameraCard: View {
                 player.toggleSound(base: model.baseURL)
             }
             iconButton(player.isInPiP ? "pip.exit" : "pip.enter") { player.togglePiP() }
+            // show / hide this window's pan arrows
+            iconButton(panHidden ? "arrow.left.and.right.circle" : "arrow.left.and.right.circle.fill") {
+                panHidden.toggle()
+            }
+            .accessibilityLabel(panHidden ? "Show pan arrows" : "Hide pan arrows")
             Spacer(minLength: 0)
             if !compact, let onFull { iconButton("arrow.up.left.and.arrow.down.right.circle") { onFull() } }
             if let onHide { iconButton("eye.slash") { onHide() } }
@@ -295,7 +314,7 @@ struct CameraCard: View {
             Image(systemName: name)
                 .font(.system(size: compact ? 12 : 15))
                 .foregroundColor(.white)
-                .frame(width: compact ? 26 : 32, height: compact ? 24 : 30)
+                .frame(width: compact ? 24 : 32, height: compact ? 24 : 30)
         }
     }
 }
