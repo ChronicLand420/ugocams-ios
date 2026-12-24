@@ -169,7 +169,7 @@ struct FloatingWindow: View {
     var body: some View {
         let w = min(maxW, max(minW, state.w + resizeDelta))
         let h = w / player.aspect
-        CameraCard(cam: cam, player: player, compact: w < 170, onHide: onHide, onFull: onFull)
+        CameraCard(cam: cam, player: player, compact: w < 240, autoHD: w >= 170, onHide: onHide, onFull: onFull)
             .frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.15), lineWidth: 1))
@@ -231,13 +231,17 @@ struct CameraCard: View {
     @AppStorage private var panHidden: Bool
     /// "" = automatic (HD on large windows, SD on small ones), "hd" or "sd" = chosen by hand for this camera.
     @AppStorage private var qualityPref: String
-    private var wantHD: Bool { qualityPref.isEmpty ? !compact : qualityPref == "hd" }
+    private var wantHD: Bool { qualityPref.isEmpty ? autoHD : qualityPref == "hd" }
 
-    init(cam: Camera, player: StreamPlayer, compact: Bool = false,
+    /// Automatic quality for this window size (HD when wide enough), used unless pinned by hand.
+    var autoHD = true
+
+    init(cam: Camera, player: StreamPlayer, compact: Bool = false, autoHD: Bool = true,
          onHide: (() -> Void)? = nil, onFull: (() -> Void)? = nil) {
         self.cam = cam
         self._player = ObservedObject(wrappedValue: player)
         self.compact = compact
+        self.autoHD = autoHD
         self.onHide = onHide
         self.onFull = onFull
         self._panHidden = AppStorage(wrappedValue: false, "panHidden.\(cam.id)")
