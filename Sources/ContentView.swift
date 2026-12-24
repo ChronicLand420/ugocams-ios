@@ -5,6 +5,7 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var phase
     @State private var focused: String?
+    @AppStorage("featuredCamera") private var featured = "1009325243"
     @State private var showSettings = false
     @State private var confirmRestart = false
     @State private var restartNote = ""
@@ -78,18 +79,46 @@ struct ContentView: View {
             }
             .padding(12)
         } else {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-                          spacing: 10) {
-                    ForEach(AppModel.cameras) { cam in
-                        if let p = model.players[cam.id] {
-                            PlayerTile(title: cam.name, player: p, cameraIDs: [cam.id])
-                                .onTapGesture { focused = cam.id }
+            GeometryReader { geo in
+                let pad: CGFloat = 12, gap: CGFloat = 10, caption: CGFloat = 84
+                if geo.size.width > geo.size.height {
+                    // Landscape: all three side by side, sized to the screen height (no scrolling, no cropping).
+                    let byHeight = (geo.size.height - caption - 2 * pad) * 9.0 / 16.0
+                    let byWidth = (geo.size.width - 2 * pad - 2 * gap) / 3
+                    HStack(alignment: .top, spacing: gap) {
+                        ForEach(AppModel.cameras) { cam in
+                            gridTile(cam).frame(width: max(80, min(byHeight, byWidth)))
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    // Portrait: one featured camera large on the left, the other two stacked on the right.
+                    let inner = geo.size.width - 2 * pad - gap
+                    let feature = AppModel.cameras.first { $0.id == featured } ?? AppModel.cameras[0]
+                    let others = AppModel.cameras.filter { $0.id != feature.id }
+                    ScrollView {
+                        HStack(alignment: .top, spacing: gap) {
+                            gridTile(feature).frame(width: inner * 2 / 3)
+                            VStack(spacing: gap) {
+                                ForEach(others) { cam in
+                                    gridTile(cam, small: true).frame(width: inner / 3)
+                                }
+                            }
+                        }
+                        .padding(pad)
+                    }
                 }
-                .padding(12)
             }
+        }
+    }
+
+    /// A grid tile: tapping a small tile makes it the featured one; tapping a large tile opens it alone.
+    @ViewBuilder private func gridTile(_ cam: Camera, small: Bool = false) -> some View {
+        if let p = model.players[cam.id] {
+            PlayerTile(title: cam.name, player: p, cameraIDs: [cam.id])
+                .onTapGesture {
+                    if small { withAnimation(.easeInOut(duration: 0.2)) { featured = cam.id } } else { focused = cam.id }
+                }
         }
     }
 }

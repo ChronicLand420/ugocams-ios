@@ -55,10 +55,22 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           mkdir -p shots
           alive() { xcrun simctl spawn "$UDID" launchctl list | grep -q "UIKitApplication:$BID"; }
+          diagnose() {   # save crash report + app log so an intermittent crash can be read later
+            xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+              --predicate 'process == "UgoCams"' > "shots/$1-app-log.txt" 2>&1 || true
+            tail -60 "shots/$1-app-log.txt" || true
+            for f in ~/Library/Logs/DiagnosticReports/UgoCams*; do
+              [ -e "$f" ] || continue
+              cp "$f" shots/ ; echo "---- $f"; head -120 "$f"
+            done
+          }
           shot() {   # $1 = name; app must still be running after 8 s
             sleep 8
             xcrun simctl io "$UDID" screenshot "shots/$1.png"
-            if ! alive; then echo "::error::App is not running on screen '$1' (crash or exit)"; exit 1; fi
+            if ! alive; then echo "::error::App is not running on screen '$1' (crash or exit)"; diagnose "$1"; exit 1; fi
+            if ls ~/Library/Logs/DiagnosticReports/UgoCams* >/dev/null 2>&1; then
+              echo "::error::Crash report found after screen '$1'"; diagnose "$1"; exit 1
+            fi
             xcrun simctl terminate "$UDID" "$BID" || true
           }
           # 1) first launch: no link saved yet -> settings form
