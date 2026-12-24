@@ -44,8 +44,8 @@ struct FloatingGrid: View {
                 }
                 unhideButton(size: size)
             }
-            .onAppear { load(key, size: size) }
-            .onChange(of: key) { k in load(k, size: size) }
+            // Runs on first appearance and again whenever the size changes (including 0 -> real size at launch).
+            .task(id: "\(key)-\(Int(size.width))x\(Int(size.height))") { load(key, size: size) }
     }
 
     // MARK: floating unhide button
@@ -98,7 +98,8 @@ struct FloatingGrid: View {
     }
 
     private func load(_ key: String, size: CGSize) {
-        guard size.width > 0, size.height > 0 else { return }
+        guard size.width > 50, size.height > 50 else { return }
+        if key == layoutKey && !states.isEmpty { return }     // same orientation: keep the current layout
         layoutKey = key
         if let data = UserDefaults.standard.data(forKey: "windows.\(key)"),
            let saved = try? JSONDecoder().decode([String: WindowState].self, from: data),
