@@ -45,7 +45,7 @@ final class AppModel: ObservableObject {
         showAllInOne = UserDefaults.standard.bool(forKey: "showAllInOne")
         var p: [String: StreamPlayer] = [:]
         for c in Self.cameras {
-            p[c.id] = StreamPlayer(stream: c.stream, aspect: 9.0 / 16.0, audioID: c.id)
+            p[c.id] = StreamPlayer(stream: c.stream, aspect: 9.0 / 16.0, audioID: c.id, sdStream: "rot_sd_\(c.id)")
         }
         players = p
         allPlayer = StreamPlayer(stream: "all3", aspect: 1620.0 / 960.0)

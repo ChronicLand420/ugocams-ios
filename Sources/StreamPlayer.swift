@@ -5,7 +5,12 @@ import WebRTC
 /// One camera (or the combined view): owns its display view, its WebRTC session and its PiP controller.
 @MainActor
 final class StreamPlayer: NSObject, ObservableObject {
-    let stream: String
+    private let hdStream: String
+    private let sdStream: String?
+    /// HD (720x1280) or SD (360x640) rotated stream from the Mini; windows pick this per size or by hand.
+    @Published private(set) var isHD = true
+    var stream: String { (isHD || sdStream == nil) ? hdStream : (sdStream ?? hdStream) }
+    var hasSD: Bool { sdStream != nil }
     let aspect: CGFloat                       // width / height of the stream
     let view = SampleBufferView(frame: .zero)
 
@@ -37,8 +42,9 @@ final class StreamPlayer: NSObject, ObservableObject {
     private var pip: AVPictureInPictureController?
     private var retryTask: Task<Void, Never>?
 
-    init(stream: String, aspect: CGFloat, audioID: String? = nil) {
-        self.stream = stream
+    init(stream: String, aspect: CGFloat, audioID: String? = nil, sdStream: String? = nil) {
+        self.hdStream = stream
+        self.sdStream = sdStream
         self.aspect = aspect
         self.audioID = audioID
         super.init()
@@ -78,6 +84,16 @@ final class StreamPlayer: NSObject, ObservableObject {
         session?.close()
         session = nil
         if !isInPiP { status = "idle" }
+    }
+
+    /// Switch between the HD and SD stream; reconnects only when the choice actually changes.
+    func setQuality(hd: Bool, base: URL?) {
+        guard hasSD, hd != isHD else { return }
+        isHD = hd
+        guard session != nil, let b = base ?? self.base else { return }
+        session?.close()
+        session = nil
+        start(base: b)
     }
 
     func togglePiP() {

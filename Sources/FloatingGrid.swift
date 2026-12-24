@@ -111,6 +111,7 @@ struct FloatingGrid: View {
     }
 
     private func reset(size: CGSize) {
+        for c in AppModel.cameras { UserDefaults.standard.removeObject(forKey: "quality.\(c.id)") }
         states = Self.defaults(key: layoutKey, size: size)
         save()
     }
@@ -228,6 +229,9 @@ struct CameraCard: View {
     var onFull: (() -> Void)?
     /// Per-camera choice to hide the pan arrows on this window (remembered).
     @AppStorage private var panHidden: Bool
+    /// "" = automatic (HD on large windows, SD on small ones), "hd" or "sd" = chosen by hand for this camera.
+    @AppStorage private var qualityPref: String
+    private var wantHD: Bool { qualityPref.isEmpty ? !compact : qualityPref == "hd" }
 
     init(cam: Camera, player: StreamPlayer, compact: Bool = false,
          onHide: (() -> Void)? = nil, onFull: (() -> Void)? = nil) {
@@ -237,6 +241,7 @@ struct CameraCard: View {
         self.onHide = onHide
         self.onFull = onFull
         self._panHidden = AppStorage(wrappedValue: false, "panHidden.\(cam.id)")
+        self._qualityPref = AppStorage(wrappedValue: "", "quality.\(cam.id)")
     }
 
     var body: some View {
@@ -283,8 +288,23 @@ struct CameraCard: View {
                 .scaleEffect(compact ? 0.75 : 1)
             }
         }
+        .overlay(alignment: .bottomLeading) {
+            if player.hasSD {
+                Text(wantHD ? "HD" : "SD")
+                    .font(.system(size: compact ? 9 : 11, weight: .heavy))
+                    .foregroundColor(qualityPref.isEmpty ? .white.opacity(0.75) : .yellow)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
+                    .background(Capsule().fill(Color.black.opacity(0.6)))
+                    .padding(.leading, 4).padding(.bottom, compact ? 32 : 40)
+                    .onTapGesture { qualityPref = wantHD ? "sd" : "hd" }        // pin this window by hand
+                    .onLongPressGesture { qualityPref = "" }                     // back to automatic
+                    .accessibilityLabel(wantHD ? "HD, tap for SD" : "SD, tap for HD")
+            }
+        }
         .background(Color.black)
         .clipped()
+        .onAppear { player.setQuality(hd: wantHD, base: model.baseURL) }
+        .onChange(of: wantHD) { hd in player.setQuality(hd: hd, base: model.baseURL) }
     }
 
     /// Small windows get a slimmer bar (sound, PiP, hide; double-tap opens full screen, where night vision is).
