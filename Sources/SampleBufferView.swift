@@ -68,7 +68,7 @@ final class FrameRenderer: NSObject, RTCVideoRenderer {
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
         DispatchQueue.main.async { [layer] in
-            if layer.status == .failed { layer.flush() }
+            if layer.status == .failed || layer.requiresFlushToResumeDecoding { layer.flush() }
             layer.enqueue(sample)
         }
     }

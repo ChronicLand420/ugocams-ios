@@ -5,7 +5,6 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var phase
     @State private var focused: String?
-    @AppStorage("featuredCamera") private var featured = "1009325243"
     @State private var showSettings = false
     @State private var confirmRestart = false
     @State private var restartNote = ""
@@ -72,53 +71,9 @@ struct ContentView: View {
             }
             .padding(12)
         } else if let f = focused, let cam = AppModel.cameras.first(where: { $0.id == f }), let p = model.players[f] {
-            VStack {
-                PlayerTile(title: cam.name, player: p, cameraIDs: [cam.id])
-                    .onTapGesture { focused = nil }
-                Spacer()
-            }
-            .padding(12)
+            FullscreenCamera(cam: cam, player: p, onClose: { focused = nil })
         } else {
-            GeometryReader { geo in
-                let pad: CGFloat = 12, gap: CGFloat = 10, caption: CGFloat = 84
-                if geo.size.width > geo.size.height {
-                    // Landscape: all three side by side, sized to the screen height (no scrolling, no cropping).
-                    let byHeight = (geo.size.height - caption - 2 * pad) * 9.0 / 16.0
-                    let byWidth = (geo.size.width - 2 * pad - 2 * gap) / 3
-                    HStack(alignment: .top, spacing: gap) {
-                        ForEach(AppModel.cameras) { cam in
-                            gridTile(cam).frame(width: max(80, min(byHeight, byWidth)))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    // Portrait: one featured camera large on the left, the other two stacked on the right.
-                    let inner = geo.size.width - 2 * pad - gap
-                    let feature = AppModel.cameras.first { $0.id == featured } ?? AppModel.cameras[0]
-                    let others = AppModel.cameras.filter { $0.id != feature.id }
-                    ScrollView {
-                        HStack(alignment: .top, spacing: gap) {
-                            gridTile(feature).frame(width: inner * 2 / 3)
-                            VStack(spacing: gap) {
-                                ForEach(others) { cam in
-                                    gridTile(cam, small: true).frame(width: inner / 3)
-                                }
-                            }
-                        }
-                        .padding(pad)
-                    }
-                }
-            }
-        }
-    }
-
-    /// A grid tile: tapping a small tile makes it the featured one; tapping a large tile opens it alone.
-    @ViewBuilder private func gridTile(_ cam: Camera, small: Bool = false) -> some View {
-        if let p = model.players[cam.id] {
-            PlayerTile(title: cam.name, player: p, cameraIDs: [cam.id])
-                .onTapGesture {
-                    if small { withAnimation(.easeInOut(duration: 0.2)) { featured = cam.id } } else { focused = cam.id }
-                }
+            FloatingGrid(fullscreen: $focused)
         }
     }
 }
@@ -264,12 +219,21 @@ struct PlayerTile: View {
     }
 }
 
+/// Keeps the hosted video view exactly the host's size on every layout pass (fixes black/oversized video
+/// after the view moves between tiles, windows and full screen).
+final class SurfaceHost: UIView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for v in subviews { v.frame = bounds }
+    }
+}
+
 /// Hosts the player's single SampleBufferView; moving it between hosts keeps PiP tied to one layer.
 struct PlayerSurface: UIViewRepresentable {
     let player: StreamPlayer
 
     func makeUIView(context: Context) -> UIView {
-        let host = UIView()
+        let host = SurfaceHost()
         host.backgroundColor = .black
         attach(to: host)
         return host
@@ -289,6 +253,8 @@ struct PlayerSurface: UIViewRepresentable {
         v.frame = host.bounds
         v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.addSubview(v)
+        host.setNeedsLayout()
+        v.displayLayer.flush()          // a moved display layer can stall until flushed
     }
 }
 

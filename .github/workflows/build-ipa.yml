@@ -80,6 +80,8 @@ jobs:
           xcrun simctl launch "$UDID" "$BID"; shot 2-grid-not-live
           # 3) All in one view
           xcrun simctl launch "$UDID" "$BID" -showAllInOne YES; shot 3-all-in-one
+          # 4) floating windows laid out for landscape (shown turned sideways; the simulator stays portrait)
+          xcrun simctl launch "$UDID" "$BID" -previewLandscape YES; shot 4-landscape-layout
           if ls ~/Library/Logs/DiagnosticReports/UgoCams* >/dev/null 2>&1; then
             echo "::error::Crash report found"; ls -l ~/Library/Logs/DiagnosticReports/UgoCams*; exit 1
           fi
