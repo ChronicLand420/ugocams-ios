@@ -54,7 +54,7 @@ final class AppModel: ObservableObject {
         baseURLString = UserDefaults.standard.string(forKey: "baseURL") ?? ""
         var p: [String: StreamPlayer] = [:]
         for c in Self.cameras {
-            p[c.id] = StreamPlayer(stream: "rot_\(c.id)", aspect: 9.0 / 16.0, sdStream: "rot_sd_\(c.id)")
+            p[c.id] = StreamPlayer(stream: "rot_\(c.id)", aspect: 9.0 / 16.0, sdStream: "rot_sd_\(c.id)", audioID: c.id)
         }
         players = p
         // Launch argument "-openRoute group|single" (used by the simulator check) opens a live view directly.
@@ -140,6 +140,14 @@ final class AppModel: ObservableObject {
         req.httpMethod = "POST"
         req.timeoutInterval = 8
         Task { _ = try? await URLSession.shared.data(for: req) }
+    }
+
+    /// Listen to one camera at a time (like UGOHome): unmuting one mutes the others.
+    func toggleSound(_ id: String) {
+        guard let p = players[id] else { return }
+        let turnOn = p.isMuted
+        for (other, q) in players where other != id { q.setSound(on: false, base: nil) }
+        p.setSound(on: turnOn, base: baseURL)
     }
 
     @Published private(set) var restarting = false

@@ -30,6 +30,12 @@ struct LiveView: View {
             if let p = selectedPlayer {
                 Observe(player: p) {
                     controlRow
+                    if !p.isMuted {
+                        TimelineView(.periodic(from: .now, by: 1.0)) { _ in
+                            Text("🔊 " + (p.soundStatus ?? "")).font(.caption2).foregroundColor(Color(white: 0.6))
+                                .lineLimit(1).padding(.bottom, 6)
+                        }
+                    }
                     functionBar
                 }
             }
@@ -136,6 +142,8 @@ struct LiveView: View {
             ctrl(isGroup ? "square" : "square.grid.2x2", label: isGroup ? "Single camera" : "All cameras") {
                 model.path[model.path.count - 1] = isGroup ? .single(selected) : .group
             }
+            ctrl(selectedPlayer?.isMuted == false ? "speaker.wave.2" : "speaker.slash",
+                 label: selectedPlayer?.isMuted == false ? "Mute" : "Listen") { model.toggleSound(selected) }
             ctrlQuality
             ctrl(selectedPlayer?.isInPiP == true ? "pip.exit" : "pip.enter", label: "Picture in picture") {
                 selectedPlayer?.togglePiP()

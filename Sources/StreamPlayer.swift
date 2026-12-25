@@ -16,15 +16,37 @@ final class StreamPlayer: NSObject, ObservableObject {
 
     @Published private(set) var status = "idle"
     @Published private(set) var isInPiP = false
+    @Published private(set) var isMuted = true
+
+    /// Camera id whose sound can be played (listening only; the app has no microphone).
+    let audioID: String?
+    private let audio = AudioStreamPlayer()
+
+    /// Live sound status (nil while muted).
+    var soundStatus: String? { isMuted ? nil : audio.statusText }
+
+    /// Sound is off by default; one tap turns it on.
+    func setSound(on: Bool, base: URL?) {
+        guard let audioID else { return }
+        if on, isMuted, let base {
+            audio.start(url: base.appendingPathComponent("audio").appendingPathComponent(audioID))
+            isMuted = false
+        } else if !on, !isMuted {
+            audio.stop()
+            isMuted = true
+        }
+    }
+
     private var session: WebRTCSession?
     private var base: URL?
     private var pip: AVPictureInPictureController?
     private var retryTask: Task<Void, Never>?
 
-    init(stream: String, aspect: CGFloat, sdStream: String? = nil) {
+    init(stream: String, aspect: CGFloat, sdStream: String? = nil, audioID: String? = nil) {
         self.hdStream = stream
         self.sdStream = sdStream
         self.aspect = aspect
+        self.audioID = audioID
         super.init()
         let source = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: view.displayLayer,
                                                                 playbackDelegate: self)
@@ -62,6 +84,7 @@ final class StreamPlayer: NSObject, ObservableObject {
         session?.close()
         session = nil
         if !isInPiP { status = "idle" }
+        setSound(on: false, base: nil)          // leaving the camera also stops its sound
     }
 
     /// Switch between the HD and SD stream; reconnects only when the choice actually changes.
