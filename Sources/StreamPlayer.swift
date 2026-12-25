@@ -16,37 +16,15 @@ final class StreamPlayer: NSObject, ObservableObject {
 
     @Published private(set) var status = "idle"
     @Published private(set) var isInPiP = false
-    @Published private(set) var isMuted = true
-
-    /// Camera id whose sound can be played (nil for the combined view).
-    let audioID: String?
-    private let audio = AudioStreamPlayer()
-
-    /// Live sound status for the tile (nil while muted).
-    var soundStatus: String? { isMuted ? nil : audio.statusText }
-
-    /// Sound is off by default; one tap per camera turns it on.
-    func toggleSound(base: URL?) {
-        guard let audioID, let base else { return }
-        if isMuted {
-            audio.start(url: base.appendingPathComponent("audio").appendingPathComponent(audioID))
-            isMuted = false
-        } else {
-            audio.stop()
-            isMuted = true
-        }
-    }
-
     private var session: WebRTCSession?
     private var base: URL?
     private var pip: AVPictureInPictureController?
     private var retryTask: Task<Void, Never>?
 
-    init(stream: String, aspect: CGFloat, audioID: String? = nil, sdStream: String? = nil) {
+    init(stream: String, aspect: CGFloat, sdStream: String? = nil) {
         self.hdStream = stream
         self.sdStream = sdStream
         self.aspect = aspect
-        self.audioID = audioID
         super.init()
         let source = AVPictureInPictureController.ContentSource(sampleBufferDisplayLayer: view.displayLayer,
                                                                 playbackDelegate: self)

@@ -4,15 +4,17 @@ import SwiftUI
 struct Camera: Identifiable, Hashable {
     let id: String
     let name: String
-    /// Rotated (90 degrees left) stream from go2rtc on the Mini, so the app needs no rotation of its own.
-    var stream: String { "rot_\(id)" }
+}
+
+/// Screens of the app (Dashboard is the root).
+enum Route: Hashable {
+    case group                 // all three cameras, like UGOHome's camera-group live view
+    case single(String)        // one camera
 }
 
 /// Subset of the Mini's /status (frame ages are seconds since the last frame from each camera).
 struct ServerStatus: Decodable {
     struct Cam: Decodable { let age_now_s: Double? }
-    let needs_login: Bool?
-    let attached: Bool?
     let status_file_age_s: Double?
     let cameras: [String: Cam]?
 }
@@ -22,33 +24,45 @@ struct Liveness {
     let text: String
 }
 
+enum Theme {
+    static let teal = Color(red: 61 / 255, green: 199 / 255, blue: 189 / 255)
+    static let bar = Color(red: 27 / 255, green: 28 / 255, blue: 29 / 255)
+    static let dashboard = Color(red: 247 / 255, green: 247 / 255, blue: 247 / 255)
+    static let panPad = Color(red: 238 / 255, green: 238 / 255, blue: 240 / 255)
+}
+
 @MainActor
 final class AppModel: ObservableObject {
+    /// Order matches the UGOHome camera group: Bedroom, 3D printer, Living room.
     static let cameras = [
         Camera(id: "1009325243", name: "Bedroom"),
-        Camera(id: "1009315666", name: "Living room"),
         Camera(id: "1009313837", name: "3D printer"),
+        Camera(id: "1009315666", name: "Living room"),
     ]
+    static func name(_ id: String) -> String { cameras.first { $0.id == id }?.name ?? id }
 
     /// The private viewer link from the Mini (with its token), entered on the phone only, never in the code.
     @Published var baseURLString: String {
         didSet { UserDefaults.standard.set(baseURLString, forKey: "baseURL") }
     }
-    @Published var showAllInOne = false
+    @Published var path: [Route] = []
 
+    /// One player per camera; each has HD (720x1280) and SD (360x640) rotated streams and its own PiP.
     let players: [String: StreamPlayer]
-    let allPlayer: StreamPlayer
 
     init() {
         baseURLString = UserDefaults.standard.string(forKey: "baseURL") ?? ""
-        // Launch argument "-showAllInOne YES" (used by the simulator check) opens the combined view.
-        showAllInOne = UserDefaults.standard.bool(forKey: "showAllInOne")
         var p: [String: StreamPlayer] = [:]
         for c in Self.cameras {
-            p[c.id] = StreamPlayer(stream: c.stream, aspect: 9.0 / 16.0, audioID: c.id, sdStream: "rot_sd_\(c.id)")
+            p[c.id] = StreamPlayer(stream: "rot_\(c.id)", aspect: 9.0 / 16.0, sdStream: "rot_sd_\(c.id)")
         }
         players = p
-        allPlayer = StreamPlayer(stream: "all3", aspect: 1620.0 / 960.0)
+        // Launch argument "-openRoute group|single" (used by the simulator check) opens a live view directly.
+        switch UserDefaults.standard.string(forKey: "openRoute") {
+        case "group": path = [.group]
+        case "single": path = [.single(Self.cameras[0].id)]
+        default: break
+        }
     }
 
     var baseURL: URL? {
@@ -58,6 +72,10 @@ final class AppModel: ObservableObject {
         guard s.hasPrefix("http://") || s.hasPrefix("https://"), let u = URL(string: s) else { return nil }
         return u
     }
+
+    func snapshotURL(_ id: String) -> URL? { baseURL?.appendingPathComponent("snap").appendingPathComponent(id) }
+
+    // MARK: - Status polling
 
     @Published private(set) var server: ServerStatus?
     private var serverAt: Date = .distantPast
@@ -86,27 +104,17 @@ final class AppModel: ObservableObject {
         serverAt = Date()
     }
 
-    /// Same rules as the web grid: any doubt shows NOT LIVE, with the reason.
-    func liveness(of player: StreamPlayer, cameraIDs: [String]) -> Liveness {
-        var why: [String] = []
-        if Date().timeIntervalSince(serverAt) > 6 || server == nil {
-            why.append("can't reach the Mini")
-        } else if let s = server {
-            if s.needs_login == true {
-                why.append("UGOHome signed out")
-            } else if s.attached != true || (s.status_file_age_s ?? 99) > 5 {
-                why.append("camera bridge down")
-            }
-            for id in cameraIDs {
-                let name = Self.cameras.first { $0.id == id }?.name ?? id
-                let prefix = cameraIDs.count > 1 ? "\(name): " : ""
-                if let age = s.cameras?[id]?.age_now_s {
-                    if age > 3 { why.append("\(prefix)camera stopped \(Int(age))s ago") }
-                } else {
-                    why.append("\(prefix)no frames from camera")
-                }
-            }
-        }
+    /// Mini-side reasons a camera is not live (empty = fine).
+    func serverProblems(_ id: String) -> [String] {
+        guard let s = server, Date().timeIntervalSince(serverAt) <= 6 else { return ["can't reach the Mini"] }
+        if (s.status_file_age_s ?? 99) > 5 { return ["camera service down on the Mini"] }
+        guard let age = s.cameras?[id]?.age_now_s else { return ["no picture from camera"] }
+        return age > 3 ? ["camera stopped \(Int(age))s ago"] : []
+    }
+
+    /// Any doubt shows NOT LIVE, with the reason (two cameras watch a child: never show a stale picture as live).
+    func liveness(of player: StreamPlayer, cameraID: String) -> Liveness {
+        var why = serverProblems(cameraID)
         let last = player.view.renderer.lastFrameTime
         if last == 0 {
             why.append("waiting for picture")
@@ -118,76 +126,62 @@ final class AppModel: ObservableObject {
                            : Liveness(isLive: false, text: "NOT LIVE · " + why.joined(separator: " · "))
     }
 
-    /// Pan a camera left/right (drives the UGOHome app's own Pan-Tilt control on the Mini). Returns a short result.
-    func pan(cameraID: String, right: Bool) async -> String {
-        guard let base = baseURL,
-              var comps = URLComponents(url: base.appendingPathComponent("ptz"), resolvingAgainstBaseURL: false)
-        else { return "no link" }
-        comps.queryItems = [URLQueryItem(name: "cam", value: cameraID),
-                            URLQueryItem(name: "dir", value: right ? "right" : "left"),
-                            URLQueryItem(name: "ms", value: "700")]
-        guard let url = comps.url else { return "bad link" }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 20
-        guard let result = try? await URLSession.shared.data(for: req) else { return "pan failed" }
-        let (data, resp) = result
-        let ok = (resp as? HTTPURLResponse)?.statusCode == 200
-        return ok ? "panned" : "pan failed: " + (String(data: data, encoding: .utf8) ?? "")
-    }
+    // MARK: - Camera control
 
-    /// Change night vision on a camera (pauses all feeds ~1 minute while the Mini drives the camera's settings).
-    /// setting: "mode=bw", "mode=color", "ir=on" or "ir=off".
-    func nightVision(cameraID: String, setting: String) async -> String {
+    /// Press-and-hold pan over ONVIF via the Mini: "left" / "right" starts moving, "stop" stops
+    /// (the Mini also stops by itself after 6 s).
+    func ptz(_ id: String, _ dir: String) {
         guard let base = baseURL,
-              var comps = URLComponents(url: base.appendingPathComponent("nightvision"), resolvingAgainstBaseURL: false)
-        else { return "no link" }
-        let parts = setting.split(separator: "=").map(String.init)
-        guard parts.count == 2 else { return "bad setting" }
-        comps.queryItems = [URLQueryItem(name: "cam", value: cameraID), URLQueryItem(name: parts[0], value: parts[1])]
-        guard let url = comps.url else { return "bad link" }
+              var comps = URLComponents(url: base.appendingPathComponent("ptzmove"), resolvingAgainstBaseURL: false)
+        else { return }
+        comps.queryItems = [URLQueryItem(name: "cam", value: id), URLQueryItem(name: "dir", value: dir)]
+        guard let url = comps.url else { return }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
-        req.timeoutInterval = 150
-        guard let result = try? await URLSession.shared.data(for: req) else { return "Night vision: no answer from the Mini" }
-        let (data, resp) = result
-        let ok = (resp as? HTTPURLResponse)?.statusCode == 200
-        var bits: [String] = []
-        if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            if let m = j["mode"] as? String { bits.append("mode " + (m == "bw" ? "Black & White" : "Colour")) }
-            if let i = j["ir"] as? String { bits.append("IR light " + i.uppercased()) }
-            if let e = j["error"] as? String { bits.append(e) }
-            if let e = j["ir_error"] as? String { bits.append(e) }
-        }
-        return (ok ? "Night vision now: " : "Night vision change failed: ") + bits.joined(separator: " · ")
+        req.timeoutInterval = 8
+        Task { _ = try? await URLSession.shared.data(for: req) }
     }
 
     @Published private(set) var restarting = false
 
-    /// Restart the camera group on the Mini, for a camera that was offline and is back. Pauses all feeds briefly.
+    /// Reconnect all cameras on the Mini (a few seconds), e.g. after a camera was unplugged.
     func restartFeeds() async -> String {
-        guard !restarting else { return "A restart is already running" }
+        guard !restarting else { return "Already reconnecting" }
         guard let base = baseURL else { return "no link" }
         restarting = true
         defer { restarting = false }
         var req = URLRequest(url: base.appendingPathComponent("restart"))
         req.httpMethod = "POST"
-        req.timeoutInterval = 60
-        guard let result = try? await URLSession.shared.data(for: req) else { return "Restart failed: no answer from the Mini" }
+        req.timeoutInterval = 40
+        guard let result = try? await URLSession.shared.data(for: req) else { return "Reconnect failed: no answer from the Mini" }
         let (data, resp) = result
         let text = String(data: data, encoding: .utf8) ?? ""
-        return (resp as? HTTPURLResponse)?.statusCode == 200 ? "Feeds restarted: " + text : "Restart failed: " + text
+        if (resp as? HTTPURLResponse)?.statusCode == 200 {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            for p in players.values { p.stop() }
+            connectVisible()
+            return "Cameras reconnected"
+        }
+        return "Reconnect failed: " + text
     }
 
-    /// Connect what is on screen; stop the rest (except a stream that is floating in PiP).
+    // MARK: - Which streams run
+
+    /// Group view: all three in SD. Single view: that camera in HD. Dashboard: none (stills only).
+    /// A stream floating in PiP always keeps running.
     func connectVisible() {
         guard let base = baseURL else { return }
-        if showAllInOne {
-            allPlayer.start(base: base)
-            for p in players.values where !p.isInPiP { p.stop() }
-        } else {
-            for p in players.values { p.start(base: base) }
-            if !allPlayer.isInPiP { allPlayer.stop() }
+        let top = path.last
+        for c in Self.cameras {
+            guard let p = players[c.id] else { continue }
+            switch top {
+            case .group?:
+                p.start(base: base)
+            case .single(let id)? where id == c.id:
+                p.start(base: base)
+            default:
+                if !p.isInPiP { p.stop() }
+            }
         }
     }
 }

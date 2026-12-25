@@ -76,13 +76,13 @@ jobs:
           }
           # 1) first launch: no link saved yet -> settings form
           xcrun simctl launch "$UDID" "$BID"; shot 1-first-launch
-          # 2) grid, with a link the cloud Mac cannot reach -> NOT LIVE banners expected
+          # 2) Dashboard, with a link the cloud Mac cannot reach -> grey stills, "Offline" markers expected
           xcrun simctl spawn "$UDID" defaults write "$BID" baseURL "http://100.126.48.68:8765/simulator-test"
-          xcrun simctl launch "$UDID" "$BID"; shot 2-grid-not-live
-          # 3) All in one view
-          xcrun simctl launch "$UDID" "$BID" -showAllInOne YES; shot 3-all-in-one
-          # 4) floating windows laid out for landscape (shown turned sideways; the simulator stays portrait)
-          xcrun simctl launch "$UDID" "$BID" -previewLandscape YES; shot 4-landscape-layout
+          xcrun simctl launch "$UDID" "$BID"; shot 2-dashboard
+          # 3) camera-group live view (NOT LIVE banners expected)
+          xcrun simctl launch "$UDID" "$BID" -openRoute group; shot 3-group-live
+          # 4) single-camera live view with the Pan-Tilt pad
+          xcrun simctl launch "$UDID" "$BID" -openRoute single; shot 4-single-live
           if ls ~/Library/Logs/DiagnosticReports/UgoCams* >/dev/null 2>&1; then
             echo "::error::Crash report found"; ls -l ~/Library/Logs/DiagnosticReports/UgoCams*; exit 1
           fi
